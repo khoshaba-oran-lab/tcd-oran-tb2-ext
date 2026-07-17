@@ -6,7 +6,7 @@ Tb2-ext extends the Tb2 baseline into a reproducible repository structure that s
 
 ## Relationship to Baseline Tb2
 
-Tb2-ext is intended to sit above the Tb2 software RAN telemetry baseline as an orchestration and packaging extension. In the current repository state, the baseline runtime is not yet embedded; instead, scaffolding is provided for later integration.
+Tb2-ext is intended to sit above the Tb2 software RAN telemetry baseline as an orchestration and packaging extension. The repository includes a minimal, standalone Python reference flow; the broader baseline runtime is not embedded and deployment scaffolding remains available for later integration.
 
 ## Docker Compose Mode
 
@@ -53,12 +53,16 @@ The repository uses namespaces and overlays to illustrate a multi-group teaching
 
 ## Telemetry and Observability Concept
 
-The current telemetry concept is software-only and placeholder-based. The scaffold reserves structure for:
+The implemented software-only reference path is:
 
-- baseline telemetry producers;
-- lightweight observability services;
-- validation and health checks;
-- later integration of Tb2-derived measurement flows.
+```text
+deterministic synthetic telemetry
+  -> validation and normalization
+  -> explainable safe-mode decision
+  -> structured JSON output
+```
+
+The Python controller has no control transport or RAN integration. Compose and Kubernetes services remain placeholders for possible later integration of broader Tb2-derived measurement flows and observability services.
 
 ## Boundaries and Limitations
 

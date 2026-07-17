@@ -11,6 +11,6 @@ This repository has explicit boundaries.
 - GitOps files are starter templates and do not include bootstrap, secrets handling or controller installation.
 - Namespace overlays illustrate educational separation only; they are not a validated multi-tenant or multi-cluster guarantee.
 - Compose services currently use placeholders and do not represent a full Tb2 runtime stack.
-- Repository validation checks confirm documentation presence and selected descriptor consistency only; they do not prove end-to-end RAN telemetry correctness.
+- Python unit tests cover the synthetic reference flow, while repository validation checks cover documentation and selected descriptors; neither proves real end-to-end RAN telemetry correctness.
 
 These limits should remain explicit in documentation, teaching materials and any associated academic reporting.

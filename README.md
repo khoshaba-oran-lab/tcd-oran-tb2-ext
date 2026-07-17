@@ -39,6 +39,7 @@ The repository currently includes:
 - starter Argo CD and Flux manifests under [`gitops/`](gitops);
 - Bash scripts for deployment, checks and cleanup under [`scripts/`](scripts);
 - validation scripts under [`tests/`](tests);
+- a deterministic Python telemetry-to-decision reference flow under [`tb2_ext/`](tb2_ext);
 - GitHub community and workflow scaffolding under [`.github/`](.github);
 - lab and example templates under [`labs/`](labs) and [`examples/`](examples).
 
@@ -59,6 +60,7 @@ The following are starter artefacts and must be adapted before any substantive T
 - `docs/` contains architecture, installation, usage, testing and limitation statements;
 - `scripts/` contains helper scripts for placeholder deployment, checks and cleanup;
 - `tests/` contains repository validation scripts;
+- `tb2_ext/` contains the executable, non-controlling Python reference flow;
 - `labs/` and `examples/` contain teaching and reporting material.
 
 ## Quick Start: Compose Mode
@@ -129,6 +131,16 @@ Tb2-ext is designed to support repeated student-group deployment, comparison and
 - validation scripts check repository consistency and selected descriptors only, not end-to-end RAN telemetry correctness.
 
 See [`docs/limitations.md`](docs/limitations.md) for the explicit boundary statement.
+
+## Python Reference Flow
+
+Run one deterministic synthetic telemetry sample through validation, normalization and the safe dry-run controller:
+
+```bash
+python3 -m tb2_ext --mode dry-run-control --sequence 2
+```
+
+The command prints structured JSON. All modes (`observe`, `advisory` and `dry-run-control`) are non-executing; no real RAN control interface is present. See [`docs/usage.md`](docs/usage.md) for the output shape and rule.
 
 ## Citation
 

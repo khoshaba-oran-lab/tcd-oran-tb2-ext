@@ -1,5 +1,53 @@
 # Usage
 
+## Python Reference Flow
+
+From the repository root, run:
+
+```bash
+python3 -m tb2_ext --mode dry-run-control --sequence 2
+```
+
+Sequence `2` deterministically produces a high-load sample. The reference rule classifies a sample as `high-load` when downlink PRB utilization is at least `0.80` and there are at least `20` active UEs. The output includes validated input, normalized ratios, mode, decision, rationale and sequence identifier:
+
+The telemetry model requires `cell_id` (non-empty string), `sequence_id` (non-negative integer), a timezone-aware ISO 8601 `timestamp`, `dl_prb_utilization_pct` (`0`–`100`), `active_ues` (`0`–`1024`) and `mean_rsrp_dbm` (`-140`–`-40`). Normalization maps utilization to `0`–`1`, active UEs against an illustrative 100-UE reference, and RSRP quality from `-120`–`-70` dBm onto `0`–`1` with clipping.
+
+```json
+{
+  "decision": {
+    "action": {
+      "parameters": {
+        "target_dl_prb_utilization": 0.7
+      },
+      "target": "tb2-ext-cell-001",
+      "type": "set-synthetic-load-target"
+    },
+    "executed": false,
+    "execution_status": "not-executed",
+    "kind": "proposed-control",
+    "state": "high-load"
+  },
+  "input_telemetry": {
+    "active_ues": 24,
+    "cell_id": "tb2-ext-cell-001",
+    "dl_prb_utilization_pct": 83.0,
+    "mean_rsrp_dbm": -99.0,
+    "sequence_id": 2,
+    "timestamp": "2026-01-01T00:00:02Z"
+  },
+  "mode": "dry-run-control",
+  "normalized_values": {
+    "active_ue_load": 0.24,
+    "dl_prb_utilization": 0.83,
+    "mean_rsrp_quality": 0.42
+  },
+  "rationale": "Dry-run proposal derived from high-load state: utilization 0.83 (meets 0.80) and active UEs 24 (meets 20). The synthetic proposal is explicitly not executed and no RAN control interface exists.",
+  "sequence_id": 2
+}
+```
+
+Available safe modes are `observe`, `advisory` and `dry-run-control`. None can execute a real command. Change `--sequence` to generate another deterministic sample.
+
 ## Compose Mode
 
 Compose mode is the local baseline path for quick setup of the current placeholder scaffold.
