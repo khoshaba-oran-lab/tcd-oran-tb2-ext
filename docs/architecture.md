@@ -2,75 +2,398 @@
 
 ## Overview
 
-Tb2-ext extends the Tb2 baseline into a reproducible repository structure that supports side-by-side orchestration experiments with Docker Compose and Kubernetes. The design goal is educational clarity and repeatability rather than full telecom feature coverage.
+Tb2-ext extends the Tb2 baseline into a reproducible repository structure for
+software-only orchestration experiments. The design goal is educational clarity,
+repeatability, and safe execution rather than full telecom feature coverage.
+
+The current executable baseline is the deterministic Python reference flow in
+`tb2_ext`. It validates synthetic telemetry, normalizes it, applies an
+explainable controller rule, and emits structured JSON. The current Compose
+file is still a placeholder scaffold and does not run that reference flow.
+
+## Current Repository State
+
+The repository currently contains:
+
+- a functional, deterministic Python reference package under `tb2_ext`;
+- unit tests for telemetry validation, controller modes, and deterministic
+  output under `tests`;
+- placeholder Docker Compose services in `compose/docker-compose.tb2-ext.yml`;
+- no Dockerfiles;
+- starter Kubernetes, GitOps, lab, and example files that are documentation or
+  teaching templates unless explicitly validated in a target environment;
+- GitHub Actions workflows that run lightweight repository validation scripts.
+
+The v0.1.1 Compose work must turn the Python reference flow into an executable
+multi-service experiment, but this architecture issue does not implement those
+containers, entry points, or Compose descriptors.
 
 ## Relationship to Baseline Tb2
 
-Tb2-ext is intended to sit above the Tb2 software RAN telemetry baseline as an orchestration and packaging extension. The repository includes a minimal, standalone Python reference flow; the broader baseline runtime is not embedded and deployment scaffolding remains available for later integration.
+Tb2-ext sits above the Tb2 software RAN telemetry concept as an orchestration
+and packaging extension. The repository does not embed a broader Tb2 runtime,
+does not use real RF/OTA inputs, and does not connect to a RIC, E2 node, SDR, or
+physical UE. The v0.1.1 baseline remains synthetic and advisory.
+
+## v0.1.1 Compose Architecture Decision
+
+The selected minimum executable service decomposition is:
+
+1. `telemetry-generator`
+2. `controller`
+3. `result-collector`
+
+The telemetry receiver or adapter role is integrated into `controller` for
+v0.1.1. The current Python reference API already couples telemetry validation,
+normalization, and controller decision production into a single safe flow. A
+separate adapter container would add deployment and retry complexity without a
+separate data ownership boundary.
+
+This is the smallest decomposition that still demonstrates a genuine
+inter-service telemetry experiment:
+
+- one service produces deterministic telemetry;
+- one service receives telemetry and performs validation, normalization, and
+  decision logic;
+- one service receives and persists final experiment results.
+
+No service is split merely to mirror Python modules.
+
+```text
+                         Docker Compose network
+
+  +---------------------+      HTTP JSON       +----------------------+
+  | telemetry-generator |  POST /v1/telemetry  |      controller      |
+  | finite one-shot     +--------------------->| long-running server  |
+  | synthetic samples   |                      | validate/decide      |
+  +----------+----------+                      +----------+-----------+
+             |                                            |
+             | local logs                                  | HTTP JSON
+             |                                            | POST /v1/results
+             v                                            v
+       generator exit                           +----------------------+
+                                                |   result-collector   |
+                                                | long-running server  |
+                                                | validate/persist     |
+                                                +----------+-----------+
+                                                           |
+                                                           v
+                                               mounted result artifact
+```
+
+## Service Boundaries
+
+| Service | Lifecycle | Responsibility | Inputs | Outputs |
+| --- | --- | --- | --- | --- |
+| `telemetry-generator` | Finite one-shot | Create a deterministic sequence of synthetic telemetry messages and send each message to `controller`. | Environment variables for experiment ID, seed, sample count, start sequence, timeout, and controller URL. | HTTP telemetry requests, local stdout logs, exit code. |
+| `controller` | Long-running | Expose HTTP readiness and telemetry endpoints; validate telemetry; normalize supported fields; call the current `tb2_ext` decision flow; forward accepted decisions to `result-collector`. | HTTP telemetry messages, environment variables for mode, experiment ID, collector URL, retry, and timeout. | HTTP response per telemetry message, HTTP result submissions, local stdout logs, exit code on fatal startup/configuration failure. |
+| `result-collector` | Long-running | Expose HTTP readiness and result endpoints; validate controller decisions; deduplicate by deterministic message key; persist the final experiment result. | HTTP experiment result messages, environment variables for expected experiment ID, output path, expected count, retry/timeout policy. | JSON result artifact on a mounted volume, HTTP responses, local stdout logs, exit code on fatal startup/configuration failure. |
+
+The generator is intentionally finite so Compose can run a reproducible
+experiment to completion. The controller and collector are servers because they
+provide health checks and stable inter-service endpoints.
+
+## Transport Selection
+
+v0.1.1 uses HTTP over the default Docker Compose bridge network with JSON
+request and response bodies.
+
+Selected endpoints:
+
+- `GET /healthz` on `controller` and `result-collector`;
+- `GET /readyz` on `controller` and `result-collector`;
+- `POST /v1/telemetry` on `controller`;
+- `POST /v1/results` on `result-collector`.
+
+HTTP is selected because it works reliably in Docker Compose, supports clear
+health checks, requires no external broker, can be integration-tested with the
+Python standard library, and preserves deterministic behavior when request
+ordering and retry limits are explicit.
+
+Rejected alternatives for v0.1.1:
+
+- File polling through shared volumes: simple, but weak readiness semantics and
+  ambiguous partial-write behavior.
+- `stdin` or shell pipelines: not a realistic inter-service Compose boundary.
+- UDP: low overhead, but delivery, ordering, duplicate handling, and error
+  responses are weaker than needed for deterministic tests.
+- MQTT, NATS, Kafka, Redis, or AMQP: useful later, but introduce an external
+  broker and operational surface that is unnecessary for the baseline.
+- gRPC: precise contracts, but adds code generation and dependencies that are
+  unnecessary for the current Python standard-library implementation target.
+- Kubernetes services or ingress: out of scope for the Compose baseline.
+
+## Data Contracts
+
+The versioned JSON contracts are defined in
+[`docs/compose-contracts.md`](compose-contracts.md). The required contracts are:
+
+- telemetry input: `tb2-ext.telemetry.v1`;
+- controller decision: `tb2-ext.decision.v1`;
+- final experiment result: `tb2-ext.experiment-result.v1`;
+- health/readiness response: `tb2-ext.health.v1`.
+
+The contracts preserve the fields already supported by the Python reference
+flow: PRB utilization, active UE load, RSRP, controller mode, action/no-action
+result, recommendation, dry-run safety, and deterministic output. Throughput,
+latency, and packet loss are optional telemetry observations for v0.1.1. They
+may be accepted and recorded by service wrappers, but the current controller
+rule does not use them for decisions.
+
+## Deterministic Experiment Model
+
+Each experiment has a deterministic `experiment_id` and integer `seed`.
+
+Required handling:
+
+- `experiment_id` is supplied by environment variable or mounted configuration;
+- `seed` defaults to `0` if omitted and must be recorded in every result;
+- generated telemetry uses deterministic `sequence_id` values;
+- the same `experiment_id`, `seed`, `sample_count`, `start_sequence`, and
+  controller mode must produce the same result artifact;
+- message identifiers are derived from deterministic fields:
+  `<experiment_id>:<cell_id>:<sequence_id>`;
+- timestamps in generated synthetic telemetry use deterministic UTC ISO 8601
+  values, matching the current reference pattern.
+
+The current Python function `synthetic_telemetry(sequence_id)` is sufficient for
+the first implementation. The `seed` is still included in contracts so later
+generators can vary deterministic fixture sets without changing service
+interfaces.
+
+## Configuration
+
+v0.1.1 should use environment variables for small scalar settings and mounted
+files only for result persistence or optional fixture input.
+
+Expected environment variables:
+
+| Variable | Used by | Meaning |
+| --- | --- | --- |
+| `TB2_EXT_EXPERIMENT_ID` | all services | Deterministic experiment identifier. |
+| `TB2_EXT_SEED` | generator, collector | Integer deterministic seed, default `0`. |
+| `TB2_EXT_SAMPLE_COUNT` | generator, collector | Number of telemetry messages expected. |
+| `TB2_EXT_START_SEQUENCE` | generator | First sequence ID, default `0`. |
+| `TB2_EXT_CONTROLLER_MODE` | controller | One of `observe`, `advisory`, `dry-run-control`. |
+| `TB2_EXT_CONTROLLER_URL` | generator | Controller base URL. |
+| `TB2_EXT_COLLECTOR_URL` | controller | Collector base URL. |
+| `TB2_EXT_RESULT_PATH` | collector | Path for persisted JSON result artifact. |
+| `TB2_EXT_HTTP_TIMEOUT_SECONDS` | generator, controller | Per-request timeout. |
+| `TB2_EXT_MAX_RETRIES` | generator, controller | Bounded retry count for transient failures. |
+
+Secrets are not required for v0.1.1 because the baseline runs only on a local
+Compose network with synthetic data.
+
+## Transient and Persistent Data
+
+Transient data:
+
+- in-flight HTTP requests;
+- service logs;
+- controller validation and decision state for a single request.
+
+Persistent data:
+
+- the result collector's final JSON experiment artifact;
+- optional per-message result records if needed by `RPT-01`.
+
+The generator and controller should not persist authoritative experiment state.
+The collector owns the final artifact.
+
+## Startup Ordering
+
+Compose `depends_on` may express process start order, but readiness must be
+based on HTTP readiness checks:
+
+1. `result-collector` starts first and serves `/healthz`;
+2. `controller` starts, validates its configuration, checks collector readiness,
+   then serves `/readyz`;
+3. `telemetry-generator` waits for controller readiness before sending
+   telemetry.
+
+`depends_on` alone is not sufficient because it does not prove application
+readiness.
+
+## Health and Readiness Semantics
+
+`/healthz` means the service process is alive and able to return JSON.
+
+`/readyz` means the service can perform its assigned role:
+
+- `controller` readiness requires valid configuration and a reachable
+  `result-collector` readiness endpoint;
+- `result-collector` readiness requires valid configuration and writable result
+  output path or directory.
+
+The generator does not need a long-lived health endpoint because it is a finite
+one-shot service. Its readiness behavior is the pre-send wait loop for
+`controller /readyz`.
+
+## Retry and Timeout Behavior
+
+Retries must be bounded and deterministic:
+
+- every HTTP request uses `TB2_EXT_HTTP_TIMEOUT_SECONDS`;
+- transient connection errors and HTTP `503` may be retried up to
+  `TB2_EXT_MAX_RETRIES`;
+- HTTP `400`, `409`, and schema validation failures are not retried;
+- retry delay should be fixed or deterministically derived from attempt number,
+  not random;
+- if retries are exhausted, the sending service fails with a non-zero exit code.
+
+## Duplicate Message Handling
+
+The deterministic duplicate key is:
+
+```text
+<experiment_id>:<cell_id>:<sequence_id>
+```
+
+Controller behavior:
+
+- if the same telemetry key is received again with an identical body, return the
+  same decision response and do not create a conflicting result;
+- if the same key is received with a different body, return HTTP `409`.
+
+Collector behavior:
+
+- if the same result key is received again with an identical body, return HTTP
+  `200` or `202` without changing the final result;
+- if the same result key is received with a different body, return HTTP `409`
+  and mark the experiment failed.
+
+## Invalid Message Handling
+
+Invalid telemetry includes missing fields, malformed types, invalid ranges,
+unsupported contract versions, and timestamps without timezone information.
+
+Required behavior:
+
+- receiver returns HTTP `400` with a structured error body;
+- the invalid message is not forwarded;
+- the experiment is marked failed if the invalid message was part of the
+  expected deterministic sequence;
+- services log the validation reason without claiming real RAN impact.
+
+The Python `TelemetryValidationError` messages provide the initial validation
+source for required fields and supported ranges.
+
+## Failure Propagation
+
+Failures must propagate toward the finite experiment outcome:
+
+- generator failure to reach `controller` after retries exits non-zero;
+- controller failure to validate telemetry returns `400`;
+- controller failure to forward an accepted decision after retries returns
+  `502` and exits non-zero if the failure is fatal to the run;
+- collector duplicate conflicts or invalid results return `409` or `400` and
+  mark the experiment failed;
+- collector write failure returns `500`, reports not ready, and exits non-zero
+  if it cannot recover.
+
+No service should silently drop a message that belongs to the expected
+experiment sequence.
+
+## Exit-Code Semantics
+
+| Service | Exit code `0` | Non-zero exit |
+| --- | --- | --- |
+| `telemetry-generator` | All expected telemetry messages were accepted by `controller`. | Configuration error, readiness timeout, validation error response, retry exhaustion, or unexpected response. |
+| `controller` | Normal shutdown after Compose stops the experiment. | Fatal configuration error or unrecoverable collector forwarding failure. |
+| `result-collector` | Normal shutdown after Compose stops the experiment. | Fatal configuration error, result path write failure, or unrecoverable schema/duplicate conflict. |
+
+The final experiment success is determined by the collector artifact, not by the
+controller merely staying alive.
+
+## Shutdown Behavior
+
+Services must handle `SIGTERM` from Docker Compose:
+
+- generator stops sending new messages and exits non-zero if the expected
+  sequence is incomplete;
+- controller stops accepting new telemetry, allows an in-flight request to
+  finish within the configured timeout, then exits;
+- collector flushes the result artifact before exit when possible.
+
+No shutdown path performs real RAN control or cleanup.
+
+## Experiment Completion Criteria
+
+An experiment is complete when the collector has persisted an artifact with:
+
+- matching `experiment_id`;
+- matching `seed`;
+- exactly `TB2_EXT_SAMPLE_COUNT` accepted result records;
+- no validation errors, duplicate conflicts, forwarding failures, or write
+  failures;
+- deterministic summary fields matching the accepted records;
+- `status: "succeeded"`.
+
+If any expected message fails, the collector writes or reports
+`status: "failed"` with structured error details where possible.
 
 ## Docker Compose Mode
 
-Compose mode provides a local baseline path for:
+Compose mode is the local baseline path for:
 
 - single-host experimentation;
 - low-friction reproduction;
-- quick validation of repository structure;
-- future integration of Tb2 baseline components.
+- quick validation of service contracts;
+- future integration of broader Tb2-derived components.
 
-The current Compose file uses placeholder containers to keep the scaffold safe and syntactically valid.
+The current Compose file remains placeholder-only until `CMP-01` implements the
+selected topology. It must not be described as a functional Tb2 runtime.
 
 ## Kubernetes-Oriented Mode
 
-Kubernetes mode mirrors the same conceptual roles through starter manifests and overlays. It is intended to support:
-
-- local cluster experiments;
-- namespace-based isolation;
-- group-specific overlays;
-- future controller-based deployment.
-
-The manifests are intentionally simple and should be treated as educational templates until validated in a target cluster.
+Kubernetes assets remain starter templates for later education and integration
+work. They are not part of the v0.1.1 executable Compose baseline and must not
+be required for the Compose experiment.
 
 ## GitOps-Ready Desired-State Layout
 
-Desired state is represented in Git using:
+Desired state examples remain available in:
 
-- `k8s/base` for common objects;
+- `k8s/base` for common starter objects;
 - `k8s/overlays` for local and group-specific variants;
 - `gitops/argocd` for Application/ApplicationSet starters;
 - `gitops/flux` for Kustomization starters.
 
-This layout makes later GitOps controller adoption straightforward without implying that GitOps bootstrap is already complete.
+These files do not imply that GitOps bootstrap or production deployment is
+complete.
 
 ## Multi-Group Model
 
-The repository uses namespaces and overlays to illustrate a multi-group teaching model. A group can map to:
+The namespace and overlay examples illustrate a teaching model. They are not a
+validated multi-tenant or multi-cluster design.
 
-- an isolated Kubernetes namespace;
-- a prefixed set of resource names;
-- a lab-specific configuration variant.
+## Security and Safety Boundaries
 
-`group-template` is the reusable pattern, while `group-01` and `group-10` show concrete examples for a larger teaching cohort.
+The v0.1.1 baseline:
 
-## Telemetry and Observability Concept
+- does not control real radio equipment;
+- does not perform real RIC, E2, SDR, RF/OTA, or physical UE operations;
+- produces advisory or dry-run decisions only;
+- uses synthetic or fixture-based telemetry;
+- must not claim production-grade networking, security, resilience, or fault
+  tolerance.
 
-The implemented software-only reference path is:
+## Implementation Mapping
 
-```text
-deterministic synthetic telemetry
-  -> validation and normalization
-  -> explainable safe-mode decision
-  -> structured JSON output
-```
+This architecture leaves implementation work to later issues:
 
-The Python controller has no control transport or RAN integration. Compose and Kubernetes services remain placeholders for possible later integration of broader Tb2-derived measurement flows and observability services.
+- `IMG-01`: build container images and define service entry points for the
+  generator, controller, and collector.
+- `CMP-01`: replace placeholder Compose services with the selected topology,
+  network, environment variables, and result volume.
+- `HLT-01`: implement HTTP health/readiness endpoints and startup control.
+- `TST-01`: add an integration-test harness that runs the finite Compose
+  experiment and verifies service interactions.
+- `RPT-01`: implement deterministic result persistence and summary generation.
+- `CI-01`: add GitHub Actions validation for images, Compose config, health,
+  and deterministic experiment output.
+- `DOC-01`: update final user-facing setup, usage, and troubleshooting
+  documentation after the executable baseline exists.
 
-## Boundaries and Limitations
-
-Tb2-ext, in this initial form, is not a full O-RAN-native testbed implementation. It does not provide:
-
-- real RF/OTA operation;
-- a complete RIC/xApp framework;
-- production-grade lifecycle management;
-- validated telecom-grade data-plane behavior.
-
-Those boundaries are deliberate and should remain explicit in all derivative documentation.
+This issue defines those interfaces only. It does not implement containers,
+Compose deployment, Kubernetes changes, CI changes, or Python runtime changes.
