@@ -102,6 +102,11 @@ Endpoints:
 - response body from `POST /v1/telemetry`;
 - nested in `POST /v1/results`.
 
+For the v0.1.1 image entry points, `POST /v1/results` uses this decision
+object directly as the request body. The collector then validates the decision
+and writes the aggregate `tb2-ext.experiment-result.v1` artifact. A separate
+result-submission envelope is intentionally not introduced for IMG-01.
+
 ### Example
 
 ```json
