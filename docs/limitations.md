@@ -8,7 +8,9 @@ documentation.
 
 - The current Compose file contains placeholder Alpine services only. It does
   not run the Python reference flow and does not represent a full Tb2 runtime.
-- There are no Dockerfiles in the repository at this stage.
+- Runnable service images and Python service entry points exist for the
+  architecture-approved v0.1.1 services, but they are not yet wired into the
+  final Compose topology.
 - The functional code path is the local Python reference package under
   `tb2_ext`.
 - The Python reference flow processes synthetic telemetry, validates supported
@@ -81,9 +83,8 @@ documentation.
 
 The following work is explicitly deferred to later milestones or issues:
 
-- container images and entry points for `IMG-01`;
 - Compose topology, networking, volumes, and environment wiring for `CMP-01`;
-- implemented HTTP health/readiness checks and startup control for `HLT-01`;
+- extended health/readiness dependency wiring and startup control for `HLT-01`;
 - integration-test harness for the full Compose experiment for `TST-01`;
 - deterministic result artifact generation for `RPT-01`;
 - GitHub Actions validation of the executable Compose baseline for `CI-01`;

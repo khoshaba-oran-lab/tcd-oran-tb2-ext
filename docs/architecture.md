@@ -18,15 +18,17 @@ The repository currently contains:
 - a functional, deterministic Python reference package under `tb2_ext`;
 - unit tests for telemetry validation, controller modes, and deterministic
   output under `tests`;
+- image entry-point modules under `tb2_ext.services`;
+- one multi-target Dockerfile for the `telemetry-generator`, `controller`, and
+  `result-collector` service images;
 - placeholder Docker Compose services in `compose/docker-compose.tb2-ext.yml`;
-- no Dockerfiles;
 - starter Kubernetes, GitOps, lab, and example files that are documentation or
   teaching templates unless explicitly validated in a target environment;
 - GitHub Actions workflows that run lightweight repository validation scripts.
 
-The v0.1.1 Compose work must turn the Python reference flow into an executable
-multi-service experiment, but this architecture issue does not implement those
-containers, entry points, or Compose descriptors.
+The remaining v0.1.1 Compose work must wire those images into the executable
+multi-service experiment. The current Compose file remains placeholder-only
+until `CMP-01`.
 
 ## Relationship to Baseline Tb2
 
@@ -104,6 +106,10 @@ Selected endpoints:
 - `GET /readyz` on `controller` and `result-collector`;
 - `POST /v1/telemetry` on `controller`;
 - `POST /v1/results` on `result-collector`.
+
+The IMG-01 service images use container port `8080` for `controller` and
+container port `8081` for `result-collector`. Final Compose service-to-service
+port wiring is deferred to `CMP-01`.
 
 HTTP is selected because it works reliably in Docker Compose, supports clear
 health checks, requires no external broker, can be integration-tested with the
@@ -383,7 +389,8 @@ The v0.1.1 baseline:
 This architecture leaves implementation work to later issues:
 
 - `IMG-01`: build container images and define service entry points for the
-  generator, controller, and collector.
+  generator, controller, and collector. The image-level implementation uses a
+  shared multi-target Dockerfile and Python modules under `tb2_ext.services`.
 - `CMP-01`: replace placeholder Compose services with the selected topology,
   network, environment variables, and result volume.
 - `HLT-01`: implement HTTP health/readiness endpoints and startup control.
@@ -395,5 +402,5 @@ This architecture leaves implementation work to later issues:
 - `DOC-01`: update final user-facing setup, usage, and troubleshooting
   documentation after the executable baseline exists.
 
-This issue defines those interfaces only. It does not implement containers,
-Compose deployment, Kubernetes changes, CI changes, or Python runtime changes.
+This architecture does not make the placeholder Compose descriptor, Kubernetes
+manifests, CI workflows, or production Tb2/RIC integration functional.

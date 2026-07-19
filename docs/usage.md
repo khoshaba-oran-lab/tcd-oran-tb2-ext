@@ -48,6 +48,77 @@ The telemetry model requires `cell_id` (non-empty string), `sequence_id` (non-ne
 
 Available safe modes are `observe`, `advisory` and `dry-run-control`. None can execute a real command. Change `--sequence` to generate another deterministic sample.
 
+## Runnable Service Images
+
+IMG-01 provides runnable images for the architecture-approved services:
+
+- `telemetry-generator`: finite one-shot synthetic telemetry sender.
+- `controller`: HTTP server on container port `8080`.
+- `result-collector`: HTTP server on container port `8081`.
+
+The repository uses one multi-target Dockerfile so each image copies the same
+minimal `tb2_ext` Python package and starts a distinct service entry point:
+
+```bash
+docker build --target telemetry-generator -t tb2-ext-telemetry-generator:0.1.1 .
+docker build --target controller -t tb2-ext-controller:0.1.1 .
+docker build --target result-collector -t tb2-ext-result-collector:0.1.1 .
+```
+
+Each image uses Python `3.12-slim`, unbuffered output, a deterministic `/app`
+working directory, and a non-root `tb2ext` runtime user.
+
+### Configuration
+
+| Variable | Services | Required | Default |
+| --- | --- | --- | --- |
+| `TB2_EXT_EXPERIMENT_ID` | all | yes | none |
+| `TB2_EXT_SEED` | generator, collector | no | `0` |
+| `TB2_EXT_SAMPLE_COUNT` | generator, collector | yes | none |
+| `TB2_EXT_START_SEQUENCE` | generator | no | `0` |
+| `TB2_EXT_CONTROLLER_MODE` | controller | yes | none |
+| `TB2_EXT_CONTROLLER_URL` | generator | yes | none |
+| `TB2_EXT_COLLECTOR_URL` | controller | yes | none |
+| `TB2_EXT_RESULT_PATH` | collector | yes | none |
+| `TB2_EXT_HTTP_TIMEOUT_SECONDS` | generator, controller, collector | no | `2.0` |
+| `TB2_EXT_MAX_RETRIES` | generator, controller, collector | no | `3` |
+| `TB2_EXT_BIND_HOST` | controller, collector | no | `0.0.0.0` |
+| `TB2_EXT_CONTROLLER_PORT` | controller | no | `8080` |
+| `TB2_EXT_COLLECTOR_PORT` | collector | no | `8081` |
+
+Smoke-test the image entry points without starting the full Compose topology:
+
+```bash
+docker run --rm tb2-ext-controller:0.1.1 --version
+
+docker run --rm \
+  -e TB2_EXT_EXPERIMENT_ID=tb2-ext-v011-local-0001 \
+  -e TB2_EXT_CONTROLLER_MODE=dry-run-control \
+  -e TB2_EXT_COLLECTOR_URL=http://result-collector:8081 \
+  tb2-ext-controller:0.1.1 --check-config
+
+docker run --rm \
+  -e TB2_EXT_EXPERIMENT_ID=tb2-ext-v011-local-0001 \
+  -e TB2_EXT_SAMPLE_COUNT=1 \
+  -e TB2_EXT_RESULT_PATH=/tmp/tb2-ext-result.json \
+  tb2-ext-result-collector:0.1.1 --check-config
+
+docker run --rm \
+  -e TB2_EXT_EXPERIMENT_ID=tb2-ext-v011-local-0001 \
+  -e TB2_EXT_SAMPLE_COUNT=1 \
+  -e TB2_EXT_CONTROLLER_URL=http://controller:8080 \
+  tb2-ext-telemetry-generator:0.1.1 --check-config
+```
+
+The `controller` exposes `GET /healthz`, `GET /readyz`, and
+`POST /v1/telemetry`. The `result-collector` exposes `GET /healthz`,
+`GET /readyz`, and `POST /v1/results`, and persists the deterministic result
+artifact at `TB2_EXT_RESULT_PATH`.
+
+These images are runnable and independently smoke-testable. The final
+multi-container Compose topology, service dependency wiring, and full
+integration test remain separate follow-on work.
+
 ## Compose Mode
 
 Compose mode is the local baseline path for quick setup of the current placeholder scaffold.
