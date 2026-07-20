@@ -27,11 +27,14 @@ After cloning the repository, run:
 bash tests/validate-docs.sh
 bash tests/validate-compose.sh
 bash tests/validate-k8s.sh
+docker compose config
 ```
 
 ## Notes
 
-- Compose-related commands are examples for the current placeholder scaffold and depend on local Docker availability.
+- Root-level `docker compose` commands use the functional `compose.yaml` and
+  depend on local Docker availability. `tests/validate-compose.sh` still checks
+  the legacy placeholder descriptor.
 - Kubernetes-related commands are examples for local educational use and depend on `kubectl`, `kustomize`, and a suitable cluster context when applying manifests.
 - GitOps examples are optional and require Argo CD or Flux to be installed and configured separately.
 - No production cluster installation guidance is included at this stage.

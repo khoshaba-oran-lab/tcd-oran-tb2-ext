@@ -115,18 +115,109 @@ The `controller` exposes `GET /healthz`, `GET /readyz`, and
 `GET /readyz`, and `POST /v1/results`, and persists the deterministic result
 artifact at `TB2_EXT_RESULT_PATH`.
 
-These images are runnable and independently smoke-testable. The final
-multi-container Compose topology, service dependency wiring, and full
-integration test remain separate follow-on work.
+These images are runnable independently and are wired into the root-level
+`compose.yaml`. Final condition-based health orchestration and the automated
+integration harness remain separate follow-on work.
 
 ## Compose Mode
 
-Compose mode is the local baseline path for quick setup of the current placeholder scaffold.
+The canonical v0.1.1 Compose baseline is the repository-root `compose.yaml`.
+It builds and runs `telemetry-generator`, `controller`, and `result-collector`
+on a project-scoped bridge network. Inter-service requests use the Compose DNS
+names `controller` and `result-collector`; no external broker is required.
 
-1. Copy the example environment file if needed.
-2. Run `bash scripts/deploy-compose.sh`.
-3. Run `bash scripts/check-health.sh`.
-4. Review logs with `docker compose logs` if Docker is available.
+The controller and collector ports are published only on host loopback for
+manual readiness inspection. The collector writes
+`/artifacts/experiment-result.json` through a bind mount to the ignored host
+path `artifacts/experiment-result.json`.
+
+If either service port is changed, update the corresponding Compose-DNS URL in
+the same uncommitted `.env` (`TB2_EXT_CONTROLLER_URL` or
+`TB2_EXT_COLLECTOR_URL`). Keep `TB2_EXT_RESULT_PATH` below `/artifacts` so the
+result remains on the host bind mount.
+
+From the repository root, create local configuration and the result directory:
+
+```bash
+cp .env.example .env
+mkdir -p artifacts
+```
+
+The collector defaults to UID/GID `1000:1000` so it remains non-root while
+writing the bind mount. If the repository owner has different IDs, change
+`TB2_EXT_RUNTIME_UID` and `TB2_EXT_RUNTIME_GID` only in the uncommitted `.env`
+to the values reported by `id -u` and `id -g`.
+
+Validate the resolved Compose model before starting containers:
+
+```bash
+docker compose config
+```
+
+Build all three explicit `0.1.1-dev` images from their existing Dockerfile
+targets:
+
+```bash
+docker compose build
+```
+
+Start the collector and controller first:
+
+```bash
+docker compose up -d result-collector controller
+docker compose ps
+```
+
+For manual VM validation, their current readiness endpoints are available on
+loopback at the default ports:
+
+```bash
+curl --fail --silent --show-error http://127.0.0.1:8081/readyz
+curl --fail --silent --show-error http://127.0.0.1:8080/readyz
+```
+
+Run the finite deterministic generator after both servers report ready. Its
+stdout is streamed to the terminal and its exit status reports whether all
+samples were accepted:
+
+```bash
+docker compose run --rm --no-deps telemetry-generator
+```
+
+View the long-running service logs:
+
+```bash
+docker compose logs --tail=100 result-collector controller
+```
+
+Inspect the persisted result:
+
+```bash
+python3 -m json.tool artifacts/experiment-result.json
+```
+
+With the example defaults, the artifact has experiment ID
+`tb2-ext-v011-compose-0001`, seed `0`, three records beginning at sequence `0`,
+controller mode `dry-run-control`, and `status` equal to `succeeded` after a
+successful run.
+
+Stop the services and remove their containers and project network. The result
+artifact remains on the host for inspection:
+
+```bash
+docker compose down --remove-orphans
+```
+
+`compose/docker-compose.tb2-ext.yml` is a legacy Alpine placeholder descriptor.
+The older Compose helper scripts still point to it and must not be used as the
+functional three-service flow.
+
+The current topology uses process-order `depends_on` entries only. Final
+Compose healthcheck declarations, condition-based dependency wiring, and
+complete deterministic startup supervision are deferred to HLT-01. Automated
+end-to-end execution is deferred to TST-01, advanced reporting to RPT-01,
+Compose execution in GitHub Actions to CI-01, and polished release/user
+documentation to DOC-01.
 
 ## Kubernetes Local Mode
 
@@ -153,4 +244,6 @@ Argo CD and Flux files in this repository are starter templates only. They requi
 
 ## Cleanup
 
-Run `bash scripts/cleanup.sh` and confirm the action. The script removes only the placeholder Compose stack and the local Kubernetes namespace used by this scaffold.
+Use `docker compose down --remove-orphans` for the functional Compose baseline.
+The legacy `scripts/cleanup.sh` operates on the placeholder Compose descriptor
+and the local Kubernetes namespace, not on root-level `compose.yaml`.

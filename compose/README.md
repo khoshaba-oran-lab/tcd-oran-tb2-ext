@@ -1,7 +1,10 @@
-# Compose Mode
+# Legacy Compose Scaffold
 
-The Compose assets in this directory provide a safe Tb2-ext scaffold for local experimentation.
+`compose/docker-compose.tb2-ext.yml` and `compose/env/tb2-ext.example.env` are
+legacy placeholder assets. They contain Alpine placeholder services and are not
+part of the functional telemetry experiment.
 
-- The current file is syntactically valid but placeholder-based.
-- It does not claim to reproduce a full Tb2 runtime.
-- It is intended to be extended later with real Tb2-derived services.
+Use the repository-root [`compose.yaml`](../compose.yaml) and
+[`../.env.example`](../.env.example) for the v0.1.1 three-service reference
+flow. The legacy files remain only for compatibility with the older scaffold
+scripts; they must not be presented or validated as functional services.
