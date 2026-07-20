@@ -1,0 +1,67 @@
+services:
+  result-collector:
+    image: tb2-ext-result-collector:0.1.1-dev
+    build:
+      context: .
+      target: result-collector
+    environment:
+      TB2_EXT_EXPERIMENT_ID: "${TB2_EXT_EXPERIMENT_ID:-tb2-ext-v011-compose-0001}"
+      TB2_EXT_SEED: "${TB2_EXT_SEED:-0}"
+      TB2_EXT_SAMPLE_COUNT: "${TB2_EXT_SAMPLE_COUNT:-3}"
+      TB2_EXT_RESULT_PATH: "${TB2_EXT_RESULT_PATH:-/artifacts/experiment-result.json}"
+      TB2_EXT_HTTP_TIMEOUT_SECONDS: "${TB2_EXT_HTTP_TIMEOUT_SECONDS:-2.0}"
+      TB2_EXT_MAX_RETRIES: "${TB2_EXT_MAX_RETRIES:-3}"
+      TB2_EXT_COLLECTOR_PORT: "${TB2_EXT_COLLECTOR_PORT:-8081}"
+    user: "${TB2_EXT_RUNTIME_UID:-1000}:${TB2_EXT_RUNTIME_GID:-1000}"
+    ports:
+      - "127.0.0.1:${TB2_EXT_COLLECTOR_PORT:-8081}:${TB2_EXT_COLLECTOR_PORT:-8081}"
+    volumes:
+      - type: bind
+        source: ./artifacts
+        target: /artifacts
+    networks:
+      - reference-flow
+    restart: "no"
+
+  controller:
+    image: tb2-ext-controller:0.1.1-dev
+    build:
+      context: .
+      target: controller
+    environment:
+      TB2_EXT_EXPERIMENT_ID: "${TB2_EXT_EXPERIMENT_ID:-tb2-ext-v011-compose-0001}"
+      TB2_EXT_CONTROLLER_MODE: "${TB2_EXT_CONTROLLER_MODE:-dry-run-control}"
+      TB2_EXT_COLLECTOR_URL: "${TB2_EXT_COLLECTOR_URL:-http://result-collector:8081}"
+      TB2_EXT_HTTP_TIMEOUT_SECONDS: "${TB2_EXT_HTTP_TIMEOUT_SECONDS:-2.0}"
+      TB2_EXT_MAX_RETRIES: "${TB2_EXT_MAX_RETRIES:-3}"
+      TB2_EXT_CONTROLLER_PORT: "${TB2_EXT_CONTROLLER_PORT:-8080}"
+    ports:
+      - "127.0.0.1:${TB2_EXT_CONTROLLER_PORT:-8080}:${TB2_EXT_CONTROLLER_PORT:-8080}"
+    depends_on:
+      - result-collector
+    networks:
+      - reference-flow
+    restart: "no"
+
+  telemetry-generator:
+    image: tb2-ext-telemetry-generator:0.1.1-dev
+    build:
+      context: .
+      target: telemetry-generator
+    environment:
+      TB2_EXT_EXPERIMENT_ID: "${TB2_EXT_EXPERIMENT_ID:-tb2-ext-v011-compose-0001}"
+      TB2_EXT_SEED: "${TB2_EXT_SEED:-0}"
+      TB2_EXT_SAMPLE_COUNT: "${TB2_EXT_SAMPLE_COUNT:-3}"
+      TB2_EXT_START_SEQUENCE: "${TB2_EXT_START_SEQUENCE:-0}"
+      TB2_EXT_CONTROLLER_URL: "${TB2_EXT_CONTROLLER_URL:-http://controller:8080}"
+      TB2_EXT_HTTP_TIMEOUT_SECONDS: "${TB2_EXT_HTTP_TIMEOUT_SECONDS:-2.0}"
+      TB2_EXT_MAX_RETRIES: "${TB2_EXT_MAX_RETRIES:-3}"
+    depends_on:
+      - controller
+    networks:
+      - reference-flow
+    restart: "no"
+
+networks:
+  reference-flow:
+    driver: bridge

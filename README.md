@@ -35,7 +35,8 @@ The current scope is a structured implementation artefact for:
 The repository currently includes:
 
 - Markdown documentation under [`docs/`](docs);
-- placeholder Compose and Kubernetes deployment files;
+- a functional three-service Compose baseline in [`compose.yaml`](compose.yaml);
+- placeholder Kubernetes files and a legacy placeholder Compose descriptor;
 - starter Argo CD and Flux manifests under [`gitops/`](gitops);
 - Bash scripts for deployment, checks and cleanup under [`scripts/`](scripts);
 - validation scripts under [`tests/`](tests);
@@ -47,14 +48,16 @@ The repository currently includes:
 
 The following are starter artefacts and must be adapted before any substantive Tb2 integration:
 
-- [`compose/docker-compose.tb2-ext.yml`](compose/docker-compose.tb2-ext.yml) uses placeholder services only;
+- [`compose/docker-compose.tb2-ext.yml`](compose/docker-compose.tb2-ext.yml) is
+  a legacy placeholder only; it is not the functional Compose baseline;
 - [`k8s/base/`](k8s/base) and [`k8s/overlays/`](k8s/overlays) contain educational starter manifests;
 - [`gitops/argocd/`](gitops/argocd) and [`gitops/flux/`](gitops/flux) are GitOps templates with placeholder repository ownership and source references;
 - lab and report templates are intended for guided teaching and documentation exercises.
 
 ## Repository Structure
 
-- `compose/` contains the Docker Compose starter scaffold and example environment values;
+- root-level `compose.yaml` and `.env.example` define the functional Compose
+  baseline; `compose/` retains the legacy placeholder scaffold;
 - `k8s/` contains base Kubernetes manifests and educational overlays;
 - `gitops/` contains starter Argo CD and Flux templates that require separate controller installation;
 - `docs/` contains architecture, installation, usage, testing and limitation statements;
@@ -66,29 +69,37 @@ The following are starter artefacts and must be adapted before any substantive T
 ## Quick Start: Compose Mode
 
 1. Review prerequisites in [`docs/installation.md`](docs/installation.md).
-2. Copy the example environment file:
+2. Copy the functional example environment and create the ignored result
+   directory:
 
 ```bash
-cp compose/env/tb2-ext.example.env .env
+cp .env.example .env
+mkdir -p artifacts
 ```
 
-3. Start the placeholder baseline:
+3. Validate and build the three images:
 
 ```bash
-bash scripts/deploy-compose.sh
+docker compose config
+docker compose build
 ```
 
-4. Check service health:
+4. Start the servers, then run the finite generator:
 
 ```bash
-bash scripts/check-health.sh
+docker compose up -d result-collector controller
+docker compose run --rm --no-deps telemetry-generator
 ```
 
-5. Remove the local stack when finished:
+5. Inspect the result and remove the Compose resources when finished:
 
 ```bash
-bash scripts/cleanup.sh
+python3 -m json.tool artifacts/experiment-result.json
+docker compose down --remove-orphans
 ```
+
+See [`docs/usage.md`](docs/usage.md) for logs, readiness inspection, non-root
+artifact permissions, and the complete VM validation sequence.
 
 ## Quick Start: Kubernetes Local Mode
 

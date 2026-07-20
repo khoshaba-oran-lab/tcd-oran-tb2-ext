@@ -2,11 +2,14 @@
 
 ## Approach
 
-Validation in this repository is intentionally lightweight. The goal is to confirm that documentation, Compose syntax and Kubernetes starter manifests remain coherent.
+Validation in this repository is intentionally lightweight. The goal is to
+confirm the Python reference behavior and that documentation, Compose syntax,
+and Kubernetes starter manifests remain coherent.
 
 ## Current Checks
 
-- `docker compose config` for Compose syntax, when Docker Compose is available
+- `docker compose config` for the canonical root-level `compose.yaml`, when
+  Docker Compose is available
 - Docker image builds and smoke tests for the three IMG-01 service images, when
   Docker is available
 - `kustomize build` for overlay rendering, when Kustomize is available
@@ -20,6 +23,14 @@ Validation in this repository is intentionally lightweight. The goal is to confi
 - [`tests/validate-docs.sh`](../tests/validate-docs.sh)
 - [`tests/validate-compose.sh`](../tests/validate-compose.sh)
 - [`tests/validate-k8s.sh`](../tests/validate-k8s.sh)
+
+`tests/validate-compose.sh` still targets the legacy placeholder descriptor as
+part of the older scaffold. For CMP-01, validate the functional topology from
+the repository root with:
+
+```bash
+docker compose config
+```
 
 Run the Python unit tests from the repository root:
 
@@ -55,7 +66,9 @@ The validation scripts should succeed on a minimally prepared development machin
 
 ## Limits
 
-These checks do not prove production readiness, telecom correctness or real
+These checks do not prove production readiness, telecom correctness, or real
 end-to-end RAN telemetry correctness. They validate the synthetic reference
-behavior, service entry points, repository scaffold and selected descriptors
-only. Full multi-container Compose integration testing is deferred.
+behavior, service entry points, repository scaffold, and selected descriptors
+only. Manual Compose execution is performed separately on Ubuntu Server 24.04.
+The automated multi-container integration harness is deferred to TST-01, and
+GitHub Actions execution of Docker Compose is deferred to CI-01.

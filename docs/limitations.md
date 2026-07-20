@@ -6,11 +6,11 @@ documentation.
 
 ## Current Architectural Limits
 
-- The current Compose file contains placeholder Alpine services only. It does
-  not run the Python reference flow and does not represent a full Tb2 runtime.
-- Runnable service images and Python service entry points exist for the
-  architecture-approved v0.1.1 services, but they are not yet wired into the
-  final Compose topology.
+- The canonical root-level `compose.yaml` runs the three-service Python
+  reference flow; it does not represent a full Tb2 runtime.
+- `compose/docker-compose.tb2-ext.yml` still contains placeholder Alpine
+  services only and is retained as a legacy scaffold, not as a functional
+  service topology.
 - The functional code path is the local Python reference package under
   `tb2_ext`.
 - The Python reference flow processes synthetic telemetry, validates supported
@@ -22,7 +22,9 @@ documentation.
   environment.
 - Namespace overlays illustrate educational separation only; they are not a
   validated multi-tenant or multi-cluster guarantee.
-- Health checks in the current scripts report scaffold status only. They do not
+- The current Compose topology has application readiness endpoints but no
+  Compose healthcheck declarations or condition-based dependency wiring.
+- Health checks in the legacy scripts report scaffold status only. They do not
   prove end-to-end telemetry correctness.
 
 ## v0.1.1 Compose Baseline Limits
@@ -83,10 +85,11 @@ documentation.
 
 The following work is explicitly deferred to later milestones or issues:
 
-- Compose topology, networking, volumes, and environment wiring for `CMP-01`;
-- extended health/readiness dependency wiring and startup control for `HLT-01`;
+- final Compose healthcheck declarations, condition-based dependency wiring,
+  and complete deterministic startup supervision for `HLT-01`;
 - integration-test harness for the full Compose experiment for `TST-01`;
-- deterministic result artifact generation for `RPT-01`;
+- a new report schema or advanced aggregation beyond the approved result
+  contract for `RPT-01`;
 - GitHub Actions validation of the executable Compose baseline for `CI-01`;
 - final user-facing setup and troubleshooting documentation for `DOC-01`;
 - Kubernetes runtime integration;

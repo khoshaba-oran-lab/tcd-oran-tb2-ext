@@ -8,8 +8,9 @@ repeatability, and safe execution rather than full telecom feature coverage.
 
 The current executable baseline is the deterministic Python reference flow in
 `tb2_ext`. It validates synthetic telemetry, normalizes it, applies an
-explainable controller rule, and emits structured JSON. The current Compose
-file is still a placeholder scaffold and does not run that reference flow.
+explainable controller rule, and emits structured JSON. The root-level
+`compose.yaml` wires that flow into the functional three-service Compose
+topology. The older descriptor under `compose/` remains placeholder-only.
 
 ## Current Repository State
 
@@ -21,14 +22,16 @@ The repository currently contains:
 - image entry-point modules under `tb2_ext.services`;
 - one multi-target Dockerfile for the `telemetry-generator`, `controller`, and
   `result-collector` service images;
-- placeholder Docker Compose services in `compose/docker-compose.tb2-ext.yml`;
+- a functional root-level `compose.yaml` using all three image targets;
+- legacy placeholder Docker Compose services in
+  `compose/docker-compose.tb2-ext.yml` that are not part of the experiment;
 - starter Kubernetes, GitOps, lab, and example files that are documentation or
   teaching templates unless explicitly validated in a target environment;
 - GitHub Actions workflows that run lightweight repository validation scripts.
 
-The remaining v0.1.1 Compose work must wire those images into the executable
-multi-service experiment. The current Compose file remains placeholder-only
-until `CMP-01`.
+CMP-01 provides the network, deterministic environment wiring, loopback-only
+debug ports, process-order dependencies, and bind-mounted result path. Final
+health-based orchestration remains deferred to HLT-01.
 
 ## Relationship to Baseline Tb2
 
@@ -108,8 +111,9 @@ Selected endpoints:
 - `POST /v1/results` on `result-collector`.
 
 The IMG-01 service images use container port `8080` for `controller` and
-container port `8081` for `result-collector`. Final Compose service-to-service
-port wiring is deferred to `CMP-01`.
+container port `8081` for `result-collector`. Compose uses those ports on the
+isolated bridge network and publishes them on host loopback only for manual
+debugging and validation.
 
 HTTP is selected because it works reliably in Docker Compose, supports clear
 health checks, requires no external broker, can be integration-tested with the
@@ -184,8 +188,10 @@ Expected environment variables:
 | `TB2_EXT_CONTROLLER_URL` | generator | Controller base URL. |
 | `TB2_EXT_COLLECTOR_URL` | controller | Collector base URL. |
 | `TB2_EXT_RESULT_PATH` | collector | Path for persisted JSON result artifact. |
-| `TB2_EXT_HTTP_TIMEOUT_SECONDS` | generator, controller | Per-request timeout. |
-| `TB2_EXT_MAX_RETRIES` | generator, controller | Bounded retry count for transient failures. |
+| `TB2_EXT_HTTP_TIMEOUT_SECONDS` | all services | Per-request timeout configuration. |
+| `TB2_EXT_MAX_RETRIES` | all services | Bounded retry count configuration. |
+| `TB2_EXT_CONTROLLER_PORT` | controller | Controller listen port, default `8080`. |
+| `TB2_EXT_COLLECTOR_PORT` | collector | Collector listen port, default `8081`. |
 
 Secrets are not required for v0.1.1 because the baseline runs only on a local
 Compose network with synthetic data.
@@ -208,17 +214,18 @@ The collector owns the final artifact.
 
 ## Startup Ordering
 
-Compose `depends_on` may express process start order, but readiness must be
-based on HTTP readiness checks:
+The CMP-01 Compose file uses short-form `depends_on` for process start order,
+but deliberately has no healthcheck declarations or condition-based dependency
+wiring. The documented operator sequence is:
 
 1. `result-collector` starts first and serves `/healthz`;
 2. `controller` starts, validates its configuration, checks collector readiness,
    then serves `/readyz`;
-3. `telemetry-generator` waits for controller readiness before sending
-   telemetry.
+3. the operator runs `telemetry-generator`, whose existing entry point checks
+   controller readiness before sending telemetry.
 
-`depends_on` alone is not sufficient because it does not prove application
-readiness.
+`depends_on` alone does not prove application readiness. Final deterministic
+startup supervision is HLT-01 work.
 
 ## Health and Readiness Semantics
 
@@ -347,8 +354,10 @@ Compose mode is the local baseline path for:
 - quick validation of service contracts;
 - future integration of broader Tb2-derived components.
 
-The current Compose file remains placeholder-only until `CMP-01` implements the
-selected topology. It must not be described as a functional Tb2 runtime.
+The root-level `compose.yaml` implements the selected functional reference
+topology. It is a synthetic, safe baseline and must not be described as a full
+Tb2 or production telecom runtime. The descriptor under `compose/` remains a
+legacy placeholder.
 
 ## Kubernetes-Oriented Mode
 
@@ -386,21 +395,25 @@ The v0.1.1 baseline:
 
 ## Implementation Mapping
 
-This architecture leaves implementation work to later issues:
+Implementation is divided across the following issues:
 
 - `IMG-01`: build container images and define service entry points for the
   generator, controller, and collector. The image-level implementation uses a
   shared multi-target Dockerfile and Python modules under `tb2_ext.services`.
 - `CMP-01`: replace placeholder Compose services with the selected topology,
-  network, environment variables, and result volume.
-- `HLT-01`: implement HTTP health/readiness endpoints and startup control.
+  network, environment variables, and result bind mount. The canonical
+  root-level topology now provides this mapping.
+- `HLT-01`: add final Compose healthcheck declarations, condition-based
+  dependency wiring, and complete deterministic startup supervision.
 - `TST-01`: add an integration-test harness that runs the finite Compose
   experiment and verifies service interactions.
-- `RPT-01`: implement deterministic result persistence and summary generation.
+- `RPT-01`: evolve reporting beyond the existing approved deterministic result
+  contract, including any advanced aggregation.
 - `CI-01`: add GitHub Actions validation for images, Compose config, health,
   and deterministic experiment output.
 - `DOC-01`: update final user-facing setup, usage, and troubleshooting
   documentation after the executable baseline exists.
 
-This architecture does not make the placeholder Compose descriptor, Kubernetes
-manifests, CI workflows, or production Tb2/RIC integration functional.
+This architecture does not make the legacy placeholder Compose descriptor,
+Kubernetes manifests, CI workflows, or production Tb2/RIC integration
+functional.
